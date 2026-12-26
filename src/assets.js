@@ -1,7 +1,7 @@
 // Every file is requested at once and real bytes drive the progress bar. Our own host sometimes stalls on long routes,
 // so when it goes quiet the same file is also requested from a public mirror of the repository, and the first to finish wins.
-const M=new Map,SZ=typeof __SIZES__==="undefined"?{}:__SIZES__,MIRROR=typeof __MIRROR__==="undefined"?'':__MIRROR__;export const url=u=>M.get(u)||u;
-const HOSTS=[p=>p+(__V__?'?v='+__V__:''),...(MIRROR?[p=>MIRROR+p]:[])],heard=HOSTS.map(()=>0),slow=HOSTS.map(()=>0),now=()=>performance.now();
+const M=new Map,SZ=typeof __SIZES__==="undefined"?{}:__SIZES__,MIRROR=typeof __MIRROR__==="undefined"?'':__MIRROR__;export const url=u=>M.get(u)||import.meta.env.BASE_URL+u;
+const BASE=import.meta.env.BASE_URL;const HOSTS=[p=>BASE+p+(__V__?'?v='+__V__:''),...(MIRROR?[p=>MIRROR+p]:[])],heard=HOSTS.map(()=>0),slow=HOSTS.map(()=>0),now=()=>performance.now();
 async function pull(path,h,signal,onBytes){const r=await fetch(HOSTS[h](path),{signal,credentials:'omit'});if(!r.ok)throw Error(path+' '+r.status);const rd=r.body.getReader(),parts=[];for(;;){const{done,value}=await rd.read();if(done)break;heard[h]=now();parts.push(value);onBytes(value.length)}return new Blob(parts,{type:r.headers.get('content-type')||''})}
 function grab(path,onBytes){return new Promise((ok,bad)=>{const runs=[];let best=0,over=false,tries=0,lastErr;
  const start=h=>{const c=new AbortController,run={h,c,got:0,t:now(),last:now(),live:true};runs.push(run);tries++;pull(path,h,c.signal,n=>{run.got+=n;run.last=now();if(!over&&run.got>best){onBytes(run.got-best);best=run.got}}).then(b=>{if(over)return;over=true;clearInterval(timer);if(run!==runs[0])slow[runs[0].h]++;for(const x of runs)if(x!==run)x.c.abort();ok(b)},e=>{run.live=false;lastErr=e})};

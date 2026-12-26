@@ -2,5 +2,11 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "golden-descent",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" }
+  "workers_dev": true,
+  // only /game belongs to this project; everything else on the domain is a different site
+  "routes": [
+    { "pattern": "useiota.space/game", "zone_name": "useiota.space" },
+    { "pattern": "useiota.space/game/*", "zone_name": "useiota.space" }
+  ],
+  "assets": { "directory": "./dist", "html_handling": "drop-trailing-slash" }
 }

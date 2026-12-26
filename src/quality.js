@@ -14,4 +14,7 @@ function pick(gl,auto){const q=new URLSearchParams(location.search).get('q')||lo
  const phone=matchMedia('(pointer: coarse)').matches&&!/Intel|NVIDIA|GeForce|Radeon|AMD/i.test(s);
  if(phone){const old=/Mali-[GT][3-6]\d(?!\d)|Adreno.*[3-5]\d\d|PowerVR/i.test(s)||(navigator.deviceMemory||8)<4;return{name:'clean',...P.clean,mobile:true,maxDpr:old?1.25:2,trees:old?26:33,shadow:old?768:1024,auto:true,gpu:s}}
  const n=/SwiftShader|Basic Render|UHD Graphics 6|HD Graphics [2-6]|Mali-G[35]|Adreno.*[56]\d\d/i.test(s)?'clean':/RTX|RX [67]\d|Apple M[1-9]|Arc/i.test(s)?'high':/Intel|Iris|Vega|Radeon\(TM\) Graphics/i.test(s)?'medium':'high';
- return{name:n,...P[n],auto:true,gpu:s}}
+ // a chip that proved too slow for its preset is remembered, so it starts in Clean from then on
+ const m=recall()===s?'clean':n;return{name:m,...P[m],auto:true,gpu:s}}
+const recall=()=>{try{return localStorage.gdSlowGpu}catch{return ''}};
+export const markSlow=q=>{try{localStorage.gdSlowGpu=q.gpu;return localStorage.gdSlowGpu===q.gpu}catch{return false}};
