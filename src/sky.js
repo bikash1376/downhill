@@ -1,5 +1,6 @@
+import {url} from './assets.js';
 import * as THREE from 'three';import {U,HAZE,sunDir} from './env.js';
-export async function makeSky(renderer,scene){const tex=await new THREE.TextureLoader().loadAsync('sky/kloppenheim_06_puresky.jpg');tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=THREE.RepeatWrapping;tex.anisotropy=4;tex.minFilter=THREE.LinearMipmapLinearFilter;U.uSkyTex.value=tex;
+export async function makeSky(renderer,scene){const tex=await new THREE.TextureLoader().loadAsync(url('sky/kloppenheim_06_puresky.jpg'));tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=THREE.RepeatWrapping;tex.anisotropy=4;tex.minFilter=THREE.LinearMipmapLinearFilter;U.uSkyTex.value=tex;
  // find the sun column in the photo so its glow lines up with our light
  const c=document.createElement('canvas');c.width=256;c.height=69;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(tex.image,0,0,256,69);const px=g.getImageData(0,0,256,69).data;let sx=0,sw=0;
  for(let y=30;y<69;y++)for(let x=0;x<256;x++){const o=(y*256+x)*4,l=px[o]*1.2-px[o+2]*.7+px[o+1]*.3;if(l>150){const w=(l-150)**2;sx+=x*w;sw+=w}}

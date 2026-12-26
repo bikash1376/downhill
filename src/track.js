@@ -63,6 +63,9 @@ export function heightAt(x,z){const {d,u}=toTrack(x,z);const W=halfW(d),au=Math.
  if(d>3225&&au<30&&d<3400)h=lerp(h,Yd(d),.8);
  return h}
 export let H,NRM,BAKE; // height, normals(+tree shadow, puddle), light bake
+// surface direction and ambient occlusion follow from the heights alone, so they are computed on load instead of downloaded
+export function derive(NR,BK){const N=NX*NZ,B=new Float32Array(N),R=5;for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){let s=0,c=0;const l=i<NX-4?i+4:NX-1,m=i>4?i-4:0;for(let q=-R;q<=R;q+=2){const a=(j+q<0?0:j+q>=NZ?NZ-1:j+q)*NX;s+=H[a+i]+H[a+l]+H[a+m];c+=3}B[j*NX+i]=s/c}
+ for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){const o=j*NX+i,i0=i?i-1:0,i1=i<NX-1?i+1:i,j0=j?j-1:0,j1=j<NZ-1?j+1:j,nx=(H[j*NX+i0]-H[j*NX+i1])/(i1-i0),nz=(H[j1*NX+i]-H[j0*NX+i])/(j1-j0),l=1/Math.sqrt(nx*nx+1+nz*nz);NR[o*4]=(nx*l*.5+.5)*255;NR[o*4+1]=(nz*l*.5+.5)*255;BK[o*4+1]=clamp(1-(B[o]-H[o])*.26,.35,1)*255}}
 export function setBaked(h,n,b){H=h;NRM=n;BAKE=b}
 export function buildHeights(progress){H=new Float32Array(NX*NZ);for(let j=0;j<NZ;j++){const z=-(j+D0);for(let i=0;i<NX;i++)H[j*NX+i]=heightAt(X0+i,z)}}
 export function hAt(x,z){const fx=clamp(x-X0,0,NX-1.001),fz=clamp(-z-D0,0,NZ-1.001),i=fx|0,j=fz|0,a=fx-i,b=fz-j,o=j*NX+i;return(H[o]*(1-a)+H[o+1]*a)*(1-b)+(H[o+NX]*(1-a)+H[o+NX+1]*a)*b}
@@ -127,4 +130,5 @@ export function bake(){const N=NX*NZ;NRM=new Uint8Array(N*4);BAKE=new Uint8Array
   for(const q of LAKES){const e=h-q.level;if(e<.9&&t.d>q.d0-20&&t.d<q.d1+20&&t.u>q.u0-20&&t.u<q.u1+20)pud=Math.max(pud,.75*sstep(.9,.1,e))}
   NRM[o*4]=(nx*.5+.5)*255;NRM[o*4+1]=(nz*.5+.5)*255;NRM[o*4+2]=(1-treeS[o]*.8)*255;NRM[o*4+3]=pud*255;
   BAKE[o*4]=vis*255;BAKE[o*4+1]=ao*255;BAKE[o*4+2]=dirt*255;BAKE[o*4+3]=snow*255}
+ derive(NRM,BAKE);
 }
