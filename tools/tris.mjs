@@ -1,0 +1,5 @@
+import {chromium} from 'playwright-core';const [,,q,D]=process.argv;
+const b=await chromium.launch({channel:'msedge',headless:true,args:['--use-angle=d3d11','--ignore-gpu-blocklist','--enable-gpu']});const p=await b.newPage({viewport:{width:1280,height:610},deviceScaleFactor:1.5});
+await p.goto('http://localhost:5180/?q='+q);await p.waitForFunction('window.__ready',null,{timeout:60000});
+console.log((await p.evaluate(D=>{window.__test=window.__hold=window.__auto=1;const g=__g;g.start('pro');g.S.mode='race';g.R.forEach((x,i)=>x.b.reset(+D-i*3+9,(i%5-2)*1.8,14));for(let i=0;i<20;i++)g.sim(1/30);g.show(1/60,1);g.show(1/60,1);const o=[];
+ g.scene.traverseVisible(x=>{if(!x.isMesh)return;const G=x.geometry,n=(G.index?G.index.count:G.attributes.position.count)/3,c=x.isInstancedMesh?x.count:G.isInstancedBufferGeometry?Math.min(G.instanceCount,1e6):1;if(n*c>4000)o.push([n*c|0,(x.isSkinnedMesh?'rider':x.material===g.ter.mat?'terrain':x===g.ter.far?'far':G.attributes.iK?'impostor':G.attributes.iG?'grass':x.material.type)+' '+(n|0)+'x'+c+(x.castShadow?' +shadow':'')])});return o.sort((a,b)=>b[0]-a[0]).slice(0,22).map(r=>r.join('  ')).join('\n')},D)));await b.close();

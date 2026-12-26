@@ -1,0 +1,27 @@
+import * as THREE from 'three';import * as T from './track.js';import {U,HAZE} from './env.js';import {SKYFN} from './sky.js';
+export function makeWater(scene,q,nTex){const S=[];const mirror=q.reflect>0?new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,generateMipmaps:false}):null;const mc=new THREE.PerspectiveCamera,tm={value:new THREE.Matrix4},on={value:0};
+ for(const l of T.LAKES){const g=new THREE.PlaneGeometry(l.u1-l.u0+50,l.d1-l.d0+40,1,1).rotateX(-Math.PI/2),p=T.place((l.d0+l.d1)/2,0);
+  const m=new THREE.ShaderMaterial({transparent:true,uniforms:{...U,uM:{value:mirror?.texture},uTM:tm,uOn:on,uN:{value:nTex},uL:{value:l.level}},vertexShader:'varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
+   fragmentShader:`varying vec3 vW;uniform highp sampler2D uHt;uniform sampler2D uM,uN,uBake;uniform mat4 uTM;uniform float uOn,uTime,uL;${HAZE}${SKYFN}
+   void main(){vec2 c=vec2(vW.x-(${T.X0}.),-vW.z-(${T.D0}.));ivec2 i=ivec2(floor(c));vec2 f=fract(c);if(i.x<0||i.y<0||i.x>${T.NX-2}||i.y>${T.NZ-2})discard;
+    float h=mix(mix(texelFetch(uHt,i,0).r,texelFetch(uHt,i+ivec2(1,0),0).r,f.x),mix(texelFetch(uHt,i+ivec2(0,1),0).r,texelFetch(uHt,i+ivec2(1,1),0).r,f.x),f.y);float dep=uL-h;if(dep<-.05)discard;
+    vec3 V=normalize(cameraPosition-vW);float D=length(cameraPosition-vW);vec2 p=vW.xz;vec2 n=(texture2D(uN,p*.06+uTime*vec2(.012,.02)).xy+texture2D(uN,p*.17-uTime*vec2(.03,.014)).xy+texture2D(uN,p*.021+uTime*.006).xy-1.5)*.75;n*=mix(1.,.35,smoothstep(20.,200.,D));
+    vec3 N=normalize(vec3(n.x*.32,1.,n.y*.32));float fr=.025+.975*pow(1.-max(dot(N,V),0.),5.);vec3 R=reflect(-V,N);R.y=abs(R.y)+.01;vec3 rf=skyCol(normalize(R));rf+=vec3(1.,.75,.45)*(pow(max(dot(R,uSunDir),0.),700.)*26.+pow(max(dot(R,uSunDir),0.),60.)*.9);
+    if(uOn>.5){vec4 q=uTM*vec4(vW,1.);vec2 u=q.xy/q.w+n*.045;rf=mix(rf,texture2D(uM,u).rgb+vec3(1.,.75,.45)*pow(max(dot(R,uSunDir),0.),700.)*14.,.96);}
+    vec2 bu=(c+.5)/vec2(${T.NX}.,${T.NZ}.);float s=texture2D(uBake,bu).r;vec3 body=mix(vec3(.060,.075,.045),vec3(.006,.026,.032),smoothstep(0.,2.2,dep))*(.35+s);
+    float fm=smoothstep(.22,.0,dep+n.x*.25+sin(uTime*1.3+p.x*.6+p.y*.4)*.04)*.5;vec3 col=mix(body,rf,clamp(fr*1.25+.05,0.,1.))+fm*vec3(.8,.78,.74)*(.3+s*.7);
+    float a=mix(.22,1.,smoothstep(0.,1.5,dep));a=max(a,clamp(fr*1.5,0.,1.));a*=smoothstep(-.05,.05,dep);gl_FragColor=vec4(haze(col,vW),a);}`});
+  m.uniforms.uSkyOff=U.uSkyOff;const w=new THREE.Mesh(g,m);w.position.set(p.x+(l.u0+l.u1)/2,l.level,p.z);w.renderOrder=5;scene.add(w);S.push({w,l})}
+ // waterfall into the first lake
+ {const l=T.LAKES[0],pts=[],uv=[],id=[],N=22;for(let j=0;j<=N;j++){const t=j/N,u=-164+20*Math.pow(t,.75);for(let i=0;i<=8;i++){const p=T.place(1628+(i/8-.5)*(13+t*5),u);let y=T.heightAt(p.x,p.z)+1.2+Math.sin(i/8*3.14)*.9;if(j==N)y=l.level-.2;pts.push(p.x,Math.max(y,l.level-.2),p.z);uv.push(i/8,t);if(i&&j){const o=j*9+i;id.push(o,o-1,o-10,o,o-10,o-9)}}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(id);
+  const m=new THREE.ShaderMaterial({transparent:true,side:THREE.DoubleSide,depthWrite:false,uniforms:{...U,uN:{value:nTex}},vertexShader:'varying vec3 vW;varying vec2 vU;void main(){vU=uv;vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
+   fragmentShader:`varying vec3 vW;varying vec2 vU;uniform sampler2D uN;uniform float uTime;${HAZE}void main(){float t=sqrt(vU.y);float a=texture2D(uN,vec2(vU.x*1.3,t*1.1-uTime*.42)).x,b=texture2D(uN,vec2(vU.x*3.1+.3,t*2.3-uTime*.8)).y;float f=smoothstep(.36,.66,a*.6+b*.5);float e=smoothstep(0.,.16,vU.x)*smoothstep(1.,.84,vU.x);float m=smoothstep(.8,1.,vU.y);gl_FragColor=vec4(haze(mix(vec3(.30,.42,.50),vec3(1.15,1.12,1.08),f),vW),e*(.55+.45*f+m*.3));}`});
+  const w=new THREE.Mesh(g,m);w.renderOrder=6;scene.add(w)}
+ const N=new THREE.Vector3(0,1,0),vp=new THREE.Vector3,la=new THREE.Vector3,fr=new THREE.Frustum,m4=new THREE.Matrix4;let fc=0;
+ return{hidden:[],render(r,cam,W,H){on.value=0;let best=null,bd=q.far*.6;for(const s of S){const dx=Math.max(0,Math.abs(-cam.position.z-(s.l.d0+s.l.d1)/2)-(s.l.d1-s.l.d0)/2);s.w.visible=dx<q.far*1.6;if(dx<bd){bd=dx;best=s}}
+  if(!best||!mirror||cam.position.y<best.l.level+.05)return;fr.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));if(!fr.intersectsObject(best.w))return;on.value=1;
+  const w=Math.max(64,W*q.reflect|0),h=Math.max(64,H*q.reflect|0);if(mirror.width!==w||mirror.height!==h)mirror.setSize(w,h);
+  const y=best.l.level;cam.getWorldDirection(la).add(cam.position);mc.position.set(cam.position.x,2*y-cam.position.y,cam.position.z);la.y=2*y-la.y;mc.up.set(0,1,0).applyQuaternion(cam.quaternion);mc.up.y*=-1;mc.up.negate();mc.lookAt(la);mc.projectionMatrix.copy(cam.projectionMatrix);mc.far=cam.far;mc.near=cam.near;mc.updateMatrixWorld();mc.matrixWorldInverse.copy(mc.matrixWorld).invert();
+  tm.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
+  const vis=[];for(const o of[...S.map(s=>s.w),U.grassMesh,...this.hidden])if(o&&o.visible){o.visible=false;vis.push(o)}U.uClipY.value=y-.05;const sa=r.shadowMap.autoUpdate;r.shadowMap.autoUpdate=false;r.setRenderTarget(mirror);r.clear();r.render(scene,mc);r.setRenderTarget(null);r.shadowMap.autoUpdate=sa;U.uClipY.value=-1e6;for(const o of vis)o.visible=true}}}

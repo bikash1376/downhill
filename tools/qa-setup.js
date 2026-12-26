@@ -1,0 +1,6 @@
+(()=>{const g=__g;window.__hold=window.__test=window.__auto=1;const b=g.P.b;
+window.at=(d,t=1.5,c=0,v=20)=>{g.start('pro');g.S.mode='race';g.S.t=20;g.S.cam=c;g.R.forEach((x,i)=>{x.b.reset(d-(i?(i*4-14):0),i?((i*3)%7-3)*1.6:T0(d),v);x.cp=g.T.CHECK.filter(c=>c<x.b.d).length});g.camS.init=false;run(t);return st()};
+const T0=d=>g.T.line(d)*.7;window.st=()=>[b.d|0,+b.v.toFixed(0),b.surface,b.grounded?'gnd':'air'+b.air.toFixed(1),b.trick,+b.crash.toFixed(1)];
+window.run=t=>{const n=Math.round(t*60);for(let i=0;i<n;i++){g.frame(1/60,g.w=(g.w||10)+1/60)}g.r.getContext().finish()};
+window.shoot=(ang=.6,dist=2.6,h=1.2)=>{const p=g.P.v.pos,y=b.yaw+ang;g.cam.clearViewOffset();g.cam.up.set(0,1,0);g.cam.position.set(p.x+Math.sin(y)*dist,p.y+h,p.z+Math.cos(y)*dist);g.cam.lookAt(p.x,p.y+.85,p.z);g.cam.fov=50;g.cam.updateProjectionMatrix();g.cam.updateMatrixWorld();g.ter.update(g.cam);g.props.update(g.cam,g.cam.getWorldDirection(g.cam.position.clone()),1);g.post.has=false;for(let i=0;i<14;i++)g.post.render(g.scene,g.cam,1/60,1);g.r.getContext().finish();return 1};
+window.pose=(o,k)=>{Object.assign(b,o);if(k)for(let i=0;i<60;i++){b.trick=k;b.tw=1;b.grounded=false;b.air=1;b.crash=0;g.P.v.update(b,1/60,g.cam)}else for(let i=0;i<40;i++)g.P.v.update(b,1/60,g.cam);return 1};return 1})()
