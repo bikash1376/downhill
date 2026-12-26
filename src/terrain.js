@@ -2,7 +2,7 @@ import * as THREE from 'three';import {H,NX,NZ,X0,D0,heightAt,toTrack} from './t
 const LAYERS=['trail','grass','leaves','rock','snow','mud'];
 async function arrays(aniso){const S=1024,C=new Uint8Array(S*S*4*LAYERS.length),N=new Uint8Array(C.length);const cv=document.createElement('canvas');cv.width=cv.height=S;const g=cv.getContext('2d',{willReadFrequently:true});
  const img=u=>new Promise((r,j)=>{const i=new Image;i.onload=()=>r(i);i.onerror=j;i.src=u});
- const im=await Promise.all(LAYERS.flatMap(l=>[img(`tex/${l}_c.jpg`),img(`tex/${l}_n.jpg`)]));
+ const im=await Promise.all(LAYERS.flatMap(l=>[img(`tex/${l}_c.webp`),img(`tex/${l}_n.webp`)]));
  im.forEach((i,k)=>{g.drawImage(i,0,0,S,S);(k&1?N:C).set(g.getImageData(0,0,S,S).data,(k>>1)*S*S*4)});
  return[C,N].map((d,k)=>{const t=new THREE.DataArrayTexture(d,S,S,LAYERS.length);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=true;t.anisotropy=aniso;if(!k)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t})}
 const PARS=(far)=>/*glsl*/`precision highp sampler2DArray;uniform sampler2DArray uTC,uTN;uniform float uMip;${SKYFN}

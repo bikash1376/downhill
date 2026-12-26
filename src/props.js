@@ -1,10 +1,11 @@
+import {gunzip} from './util2.js';
 // Scenery: instanced trees with baked impostors, rocks, GPU-placed grass, tunnel, arches, fences, village, balloons.
 import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {mergeGeometries as mg} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from './track.js';import {patch,U,OPT} from './env.js';import {lerp,noise,mulberry,sstep} from './util.js';
 const TL=new THREE.TextureLoader();const tex=async(u,srgb=1,rep=1)=>{const t=await TL.loadAsync(u);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);t.anisotropy=4;return t};
 const V3=THREE.Vector3,M4=new THREE.Matrix4,QT=new THREE.Quaternion,EU=new THREE.Euler,P=new V3,S=new V3,C=new THREE.Color;
 export const canvasTex=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t};
-export async function makeProps(scene,r,q,ter,env){const upd=[];const [idx,bin,aspL,pinL,birC,pinC,rockC]=await Promise.all([fetch('trees.json').then(x=>x.json()),fetch('trees.bin').then(x=>x.arrayBuffer()),tex('tex/aspen_color.png'),tex('tex/pine_color.png'),tex('tex/birch_color_1k.jpg'),tex('tex/pine_color_1k.jpg'),tex('tex/rock_c.jpg')]);
+export async function makeProps(scene,r,q,ter,env){const upd=[];const [idx,bin,aspL,pinL,birC,pinC,rockC]=await Promise.all([fetch('trees.json').then(x=>x.json()),fetch('trees.bin').then(gunzip),tex('tex/aspen_color.webp'),tex('tex/pine_color.webp'),tex('tex/birch_color_1k.webp'),tex('tex/pine_color_1k.webp'),tex('tex/rock_c.webp')]);
  const std=(o,p)=>patch(new THREE.MeshStandardMaterial({envMap:env,envMapIntensity:.55,...o}),{mask:1,...p}),lam=(o,p)=>patch(new THREE.MeshLambertMaterial(o),{mask:1,...p});
  // ---- trees
  const geo=(d,leaf,h,k)=>{const g=new THREE.BufferGeometry(),f=x=>new Float32Array(bin,x.o,x.n);const p=f(d.p).slice(),n=f(d.n).slice();for(let i=0;i<p.length;i++)p[i]*=k;
@@ -60,7 +61,7 @@ export async function makeProps(scene,r,q,ter,env){const upd=[];const [idx,bin,a
    pars:'varying vec2 vG;',color:`diffuseColor.rgb=mix(vec3(.30,.23,.05),mix(vec3(.62,.42,.11),vec3(.34,.34,.08),fract(vG.y*7.)),vG.x)*(.35+.75*vG.x);`,normal:'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);',out:TRANS(.8)+'outgoingLight*=.9;'});
   const mm=new THREE.Mesh(g,m);mm.frustumCulled=false;mm.receiveShadow=true;scene.add(mm);U.grassMesh=mm;upd.push((cam,dir)=>U.uGrassC.value.copy(cam.position).addScaledVector(dir,q.grassR*.72))}
  // ---- built things
- const [wC,wN,cC,cN,pC,pN]=await Promise.all([tex('tex/wood_c.jpg'),tex('tex/wood_n.jpg',0),tex('tex/cobble_c.jpg'),tex('tex/cobble_n.jpg',0),tex('tex/plaster_c.jpg'),tex('tex/plaster_n.jpg',0)]);
+ const [wC,wN,cC,cN,pC,pN]=await Promise.all([tex('tex/wood_c.webp'),tex('tex/wood_n.webp',0),tex('tex/cobble_c.webp'),tex('tex/cobble_n.webp',0),tex('tex/plaster_c.webp'),tex('tex/plaster_n.webp',0)]);
  const TRI=(c,s)=>({uniforms:{uTri:{value:c}},pars:'uniform sampler2D uTri;',color:`{vec3 n=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));vec3 q=vW*${s};vec3 a=texture2D(uTri,q.zy).rgb,b=texture2D(uTri,q.xz).rgb,c=texture2D(uTri,q.xy).rgb;n=pow(n,vec3(4.));n/=n.x+n.y+n.z;diffuseColor.rgb*=a*n.x+b*n.y+c*n.z;}`});
  const wood=std({roughness:.72,color:0xffffff},TRI(wC,'.4')),stone=std({roughness:.9,color:0xd8d2c6},TRI(pC,'.22')),steel=std({color:0x20344f,roughness:.35,metalness:.7}),dark=std({color:0x15161a,roughness:.5,metalness:.4});
  const box=(w,h,d,x,y,z)=>new THREE.BoxGeometry(w,h,d).translate(x,y,z),cyl=(a,b,h,x,y,z,n=16)=>new THREE.CylinderGeometry(a,b,h,n).translate(x,y,z);

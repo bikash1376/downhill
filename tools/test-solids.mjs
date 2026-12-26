@@ -1,6 +1,6 @@
 // Rides straight and diagonally into every solid thing on the course and checks nothing is ever passed through.
-import fs from 'fs';import zlib from 'zlib';import * as T from '../src/track.js';import {Bike} from '../src/bike.js';
-const z=zlib.gunzipSync(fs.readFileSync('public/world.bin')),b=z.buffer.slice(z.byteOffset,z.byteOffset+z.length),N=T.NX*T.NZ;T.setBaked(new Float32Array(b,4,N),new Uint8Array(b,4+N*4,N*4),new Uint8Array(b,4+N*8,N*4));T.scatter();T.addBuilt();
+import {unpackWorld} from '../src/pack-world.js';import fs from 'fs';import zlib from 'zlib';import * as T from '../src/track.js';import {Bike} from '../src/bike.js';
+unpackWorld(T,fs.readFileSync('public/world.bin'));T.scatter();T.addBuilt();
 const res={},add=(k,bad,info)=>{const r=res[k]||(res[k]={runs:0,through:0,ex:[]});r.runs++;if(bad){r.through++;if(r.ex.length<4)r.ex.push(info)}};
 for(let d=1385;d<1506;d+=4)for(const s of[-1,1])for(const a of[.3,.8,1.4])for(const v of[8,20,32])for(const air of[0,1]){const k=new Bike(1);k.reset(d,s*4,v);k.inv=99;k.yaw-=s*a;k.vx=-Math.sin(k.yaw)*v;k.vz=-Math.cos(k.yaw)*v;if(air){k.grounded=false;k.vy=11;k.y+=.5}let bad=null;for(let i=0;i<260;i++){k.step(1/120,{steer:s,pedal:true,sprint:true});if(k.d>1398&&k.d<1502){if(Math.abs(k.u)>8.75)bad=['wall',d,s,a,v,k.u.toFixed(1)];const top=T.Yd(k.d)+1.5+7.8*Math.sqrt(Math.max(0,1-(k.u/9.6)**2));if(k.y+1.75>top+.35)bad=['roof',d,v,(k.y-T.Yd(k.d)).toFixed(1),k.u.toFixed(1)]}}add('tunnel',bad,bad)}
 const kinds={};for(const a of T.obst.values())for(const o of a){if(o.t[0]==='s')continue;const t=T.toTrack(o.x,o.z);if(t.d<30||t.d>3380||Math.abs(t.u)>T.halfW(t.d)+T.VERGE+o.r)continue;kinds[o.t]=(kinds[o.t]||0)+1;if(kinds[o.t]>220)continue;

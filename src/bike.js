@@ -8,7 +8,7 @@ const n={x:0,y:1,z:0};
 const bk=(x,z,k)=>{const i=clamp(Math.round(x-T.X0),0,T.NX-1),j=clamp(Math.round(-z-T.D0),0,T.NZ-1);return(k<4?T.BAKE:T.NRM)[(j*T.NX+i)*4+(k&3)]/255};
 export class Bike{
  constructor(id=0){this.id=id;this.power=1;this.dragK=1;this.gripK=1;this.tough=1;this.ev=[];this.reset(0,0,0)}
- reset(d,u,speed=0){const p=T.place(d,u);Object.assign(this,{x:p.x,z:p.z,y:T.hAt(p.x,p.z),yaw:p.yaw,vy:0,pitch:0,lean:0,steer:0,grounded:true,air:0,crank:this.crank||0,cad:0,gear:2,wheel:0,sF:0,sR:0,vF:0,vR:0,body:0,vB:0,flip:0,flipV:0,trick:null,tw:0,crash:0,skid:0,tuck:0,load:0,launchY:0,slope:0,inv:1.6,surface:'dirt',depth:0,pedalling:false,hopQ:0,lastImpact:0,yawR:0});
+ reset(d,u,speed=0){const p=T.place(d,u);Object.assign(this,{x:p.x,z:p.z,y:T.hAt(p.x,p.z),yaw:p.yaw,vy:0,pitch:0,lean:0,steer:0,grounded:true,air:0,crank:this.crank||0,cad:0,gear:2,wheel:0,sF:0,sR:0,vF:0,vR:0,body:0,vB:0,flip:0,flipV:0,trick:null,tw:0,crash:0,skid:0,tuck:0,load:0,launchY:0,slope:0,inv:1.6,surface:'dirt',depth:0,pedalling:false,hopQ:0,lastImpact:0,yawR:0,fN:0,fD:0,fT:0});
   this.vx=-Math.sin(p.yaw)*speed;this.vz=-Math.cos(p.yaw)*speed;const t=T.toTrack(p.x,p.z);this.d=t.d;this.u=t.u;this.maxAir=0}
  get v(){return Math.hypot(this.vx,this.vz)}
  get speed(){return Math.hypot(this.vx,this.vy,this.vz)}
@@ -49,7 +49,7 @@ export class Bike{
   const ty=Math.min(back,1.1)*vh,tau=.2,py=h+ty*tau-.5*G*tau*tau,pg=this.ground(this.x+this.vx*tau,this.z+this.vz*tau);
   if(pop||(vh>4.5&&py-pg>.23)){this.grounded=false;this.vy=ty+pop;this.y=h+.01;this.air=0;this.launchY=h;this.launchV=vh;if(pop)this.emit('hop',pop);else this.emit('launch',{vy:this.vy});return}
   this.y=h;this.vy=this.slope*vh;const tp=Math.atan(this.pitchSlope(fx,fz));this.pitch=damp(this.pitch,tp,22,dt);
-  const tl=clamp(Math.atan(-this.yawR*vh/G)*.58,-.48,.48);this.lean=damp(this.lean,tl,6.5,dt);this.air=0;this.fD=0;this.flip=damp(this.flip,0,14,dt)}
+  const tl=clamp(Math.atan(-this.yawR*vh/G)*.58,-.48,.48);this.lean=damp(this.lean,tl,6.5,dt);this.air=0;this.fD=0;this.fN=0;this.flip=damp(this.flip,0,14,dt)}
  pitchSlope(fx,fz){return(this.ground(this.x+fx*WB,this.z+fz*WB)-this.ground(this.x-fx*WB,this.z-fz*WB))/(2*WB)}
  airStep(dt,I,v){this.air+=dt;this.load=0;this.vy-=G*dt;if(this.nitro>0){const a=this.nitro*5*dt*Math.max(0,1-this.speed/50);this.vx-=Math.sin(this.yaw)*a;this.vz-=Math.cos(this.yaw)*a}const dr=.0011*this.speed*dt;this.vx*=1-dr;this.vz*=1-dr;
   const fx=-Math.sin(this.yaw),fz=-Math.cos(this.yaw),rx=-fz,rz=fx;this.vx+=rx*this.steer*3.6*dt;this.vz+=rz*this.steer*3.6*dt;
@@ -62,12 +62,13 @@ export class Bike{
   if(I.trick&&TRICKS[I.trick]&&this.air>.12){if(I.trick==='backflip'){if(!this.flipV&&this.trick!=='backflip'&&this.airLeft()>(this.fD?1.05:.7)){this.trick='backflip';this.flip=0;this.flipV=-.01;this.fN=1;this.fT=0;this.emit('trick','backflip')}}else if(this.trick!==I.trick&&!this.flipV&&(this.tw<.25||!this.trick)){this.trick=I.trick;this.emit('trick',I.trick)}}
   const hold=this.trick&&I.trick===this.trick;if(this.flipV)this.spin(dt,I.trick==='backflip');else{this.tw=damp(this.tw,hold?1:0,hold?9:13,dt);if(!hold&&this.tw<.06)this.trick=null}
   this.x+=this.vx*dt;this.y+=this.vy*dt;this.z+=this.vz*dt;const h=this.ground(this.x,this.z);
-  if(this.y<=h){T.nAt(this.x,this.z,n,.9);const vn=-(this.vx*n.x+this.vy*n.y+this.vz*n.z);this.y=h;this.lastImpact=vn;
+  if(this.y<=h){T.nAt(this.x,this.z,n,.9);let vn=-(this.vx*n.x+this.vy*n.y+this.vz*n.z);this.y=h;this.lastImpact=vn;
    if(vn<=0){this.y=h+.02;return}
-   const fr=this.flip-6.28319*Math.round(this.flip/6.28319),fe=Math.abs(fr),bad=this.flip&&fe>1.05?'flip':(this.trick&&!this.flipV&&this.tw>.5)?'trick':Math.abs(e)>1.25&&v>6?'sideways':vn>17.5*this.tough?'impact':null;
+   const fr=this.flip-6.28319*Math.round(this.flip/6.28319),fe=Math.abs(fr),fl=this.fN>0,bad=fl?null:this.flip&&fe>1.05?'flip':(this.trick&&!this.flipV&&this.tw>.5)?'trick':Math.abs(e)>1.25&&v>6?'sideways':vn>17.5*this.tough?'impact':null;
    this.maxAir=Math.max(this.maxAir,this.air);const air=this.air;
    if(bad){this.grounded=true;this.emit('land',{vn,air,bad});this.flip=this.flipV=0;return this.doCrash(bad,clamp(vn/12,.5,1.5))}
-   this.flip=fr;this.flipV=0;this.vx+=n.x*vn;this.vz+=n.z*vn;const l=1-clamp((vn-5)*.016,0,.2);this.vx*=l;this.vz*=l;this.grounded=true;this.trick=null;this.tw=0;this.vF-=vn*.42;this.vR-=vn*.52;this.vB-=vn*.60;this.emit('land',{vn,air});this.surface=this.surf()}}
+   this.flip=fr;this.flipV=0;this.vx+=n.x*vn;this.vz+=n.z*vn;const l=fl?1:1-clamp((vn-5)*.016,0,.2);if(fl){this.fN=0;this.inv=Math.max(this.inv,.9);vn=Math.min(vn,13);this.yaw=want}// a flip always rolls out: soaked up, straightened, speed kept
+   this.vx*=l;this.vz*=l;this.grounded=true;this.trick=null;this.tw=0;this.vF-=vn*.42;this.vR-=vn*.52;this.vB-=vn*.60;this.emit('land',{vn,air});this.surface=this.surf()}}
  // Backflip: a short wind-up, a tucked snap round, quicker while inverted, then the rider opens up and floats the last part in.
  // Holding the key rolls straight into another turn for as long as there is air for it.
  spin(dt,held){const TAU=6.28319;this.fT+=dt;let rem=this.fN*TAU-this.flip;const left=this.airLeft()-.10;
