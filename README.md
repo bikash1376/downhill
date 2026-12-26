@@ -4,7 +4,7 @@ A 3D downhill mountain bike race that runs in the browser. Three.js, custom phys
 
     npm install
     npm run dev      # http://localhost:5180
-    npm run build    # output in dist/
+    npm run build    # output in dist/game, served at https://useiota.space/game
 
 | Action | Keyboard | Phone |
 | --- | --- | --- |

@@ -3,10 +3,8 @@
   "name": "golden-descent",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  // only /game belongs to this project; everything else on the domain is a different site
-  "routes": [
-    { "pattern": "useiota.space/game", "zone_name": "useiota.space" },
-    { "pattern": "useiota.space/game/*", "zone_name": "useiota.space" }
-  ],
-  "assets": { "directory": "./dist", "html_handling": "drop-trailing-slash" }
+  "main": "worker.js",
+  // the game lives at /game; worker.js hands every other matching page back to the main site
+  "routes": [{ "pattern": "useiota.space/game*", "zone_name": "useiota.space" }],
+  "assets": { "directory": "./dist", "binding": "ASSETS", "html_handling": "drop-trailing-slash" }
 }
