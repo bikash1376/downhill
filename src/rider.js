@@ -1,7 +1,7 @@
 import {gunzip,unshuffle} from './util2.js';import {url} from './assets.js';
 // High-detail rider + downhill bike. Clothing is sculpted from signed-distance shapes (smooth, no visible polygons), then everything
 // is skinned to one 27-bone skeleton so each rider costs a single draw call.
-import * as THREE from 'three';import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';import {patch} from './env.js';import {clamp,lerp,noise,sstep,damp} from './util.js';import {Ragdoll} from './ragdoll.js';import {hAt} from './track.js';
+import * as THREE from 'three';import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';import {patch,OPT} from './env.js';import {clamp,lerp,noise,sstep,damp} from './util.js';import {Ragdoll} from './ragdoll.js';import {hAt} from './track.js';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 // ---- joints (bind pose), facing -z
 const J={pel:0,mid:1,neck:2,head:3,shL:4,elL:5,haL:6,shR:7,elR:8,haR:9,hpL:10,knL:11,anL:12,toL:13,hpR:14,knR:15,anR:16,toR:17};const NJ=18;
@@ -130,7 +130,7 @@ function material(i,env,mask){if(!numTex){const c=document.createElement('canvas
   color:`if(uGhost>.0&&fract(gl_FragCoord.x*.5+gl_FragCoord.y*.5+floor(uTime*14.)*.5)<.25&&fract(uTime*7.)<uGhost)discard;if(uNear>0.){float nd=length(vW-cameraPosition);if(fract(dot(floor(gl_FragCoord.xy),vec2(.5,.25)))+.12>(nd-1.1)/1.7)discard;}if(uFP>.5&&(vR.x>3.5&&vR.x<6.5||vR.x<.5&&abs(vB.x)<.25))discard;gRo=vR.y;gMe=vR.z;gRim=0.;float rg=floor(vR.x+.5);vec3 q=vB;float ax=abs(q.x);vec3 c=vC;
   if(rg<.5){float sl=aa(ax-.235+(q.y-1.32)*.25);c=mix(cA,cB,sl);float ch=aa(.018-abs(fract((q.y-1.02+ax*.55)*3.2)-.5)*.31)*aa(1.16-q.y)*step(ax,.3);c=mix(c,cB,ch*.9);c=mix(c,cX,aa(.007-abs(ax-.235+(q.y-1.32)*.25))*.95);
    if(vBn.z>.12&&ax<.105&&q.y>1.18&&q.y<1.385){vec2 u=vec2((q.x+.105)/.21,(q.y-1.18)/.205);c=mix(c,cX,texture2D(uNum,vec2((uNi+u.x)*.1,u.y)).r);}
-   if(vBn.z<-.1&&ax<.10&&abs(q.y-1.33)<.028)c=mix(c,cX,aa(.024-abs(q.y-1.33)));c=mix(c,cX*.8,aa(q.y-1.55));gRim=.5;gRo+=n31(q*300.)*.12-.05;}
+   if(vBn.z<-.1&&ax<.10&&abs(q.y-1.33)<.028)c=mix(c,cX,aa(.024-abs(q.y-1.33)));c=mix(c,cX*.8,aa(q.y-1.55));gRim=.5;${OPT.clean?'':'gRo+=n31(q*300.)*.12-.05;'}}
   else if(rg<1.5){c=cP*(.86+.28*n31(q*vec3(420.,60.,420.)));float kn=aa(.075-length(vec2(ax-.127,(q.y-.49)*.62)))*step(vBn.z,0.);c=mix(c,cP*.45,kn);c=mix(c,cA,aa(.013-abs(q.z-.01))*step(.1,ax)*aa(q.y-.2));c=mix(c,vec3(.02),aa(.150-q.y));gRim=.35;}
   else if(rg<2.5){c=mix(cB*.7,cA,aa(q.y-1.05));gRim=.3;}
   else if(rg<3.5){float y=q.y;c=mix(vec3(.80,.78,.74),cA,aa(y-.075)*.0);c=mix(c,vec3(.93,.91,.87),aa(.022-y));c=mix(c,vec3(.03),aa(.006-y));c=mix(c,vec3(.05),aa(y-.150));c=mix(c,cA,aa(.012-abs(y-.052+q.z*.25))*step(q.z,.05));}
@@ -163,7 +163,7 @@ function material(i,env,mask){if(!numTex){const c=document.createElement('canvas
   }
   if(rg>.5&&rg!=5.&&rg!=6.||rg<.5){float md=smoothstep(1.15,.1,q.y)*uMud*smoothstep(.42,.72,n31(q*26.)*.6+n31(q*90.)*.4);c=mix(c,vec3(.115,.075,.045),md*.92);gRo=mix(gRo,.92,md);gMe*=1.-md;}
   diffuseColor.rgb=c;`,
-  normal:`{float rg=floor(vR.x+.5);if(rg<2.5){float e=.0035;float a=n31(vB*130.),b=n31(vB*130.+vec3(.5,0.,0.)),d=n31(vB*130.+vec3(0.,.5,0.));float f1=n31(vB*34.);vec3 bump=vec3(b-a,d-a,(b+d)*.5-a)*.30+vec3(n31(vB*34.+vec3(.4,0.,0.))-f1,n31(vB*34.+vec3(0.,.4,0.))-f1,0.)*.30;float fd=smoothstep(14.,3.,length(vW-cameraPosition));normal=normalize(normal+(viewMatrix*vec4(bump,0.)).xyz*fd);}}`,
+  normal:`roughnessFactor=clamp(gRo,.05,1.);metalnessFactor=clamp(gMe,0.,1.);${OPT.clean?'':'{float rg=floor(vR.x+.5);if(rg<2.5){float e=.0035;float a=n31(vB*130.),b=n31(vB*130.+vec3(.5,0.,0.)),d=n31(vB*130.+vec3(0.,.5,0.));float f1=n31(vB*34.);vec3 bump=vec3(b-a,d-a,(b+d)*.5-a)*.30+vec3(n31(vB*34.+vec3(.4,0.,0.))-f1,n31(vB*34.+vec3(0.,.4,0.))-f1,0.)*.30;float fd=smoothstep(14.,3.,length(vW-cameraPosition));normal=normalize(normal+(viewMatrix*vec4(bump,0.)).xyz*fd);}}'}`,
   out:`{vec3 vd=normalize(cameraPosition-vW);vec3 wn=inverseTransformDirection(normal,viewMatrix);float r=pow(1.-max(dot(wn,vd),0.),3.);float b=pow(max(dot(-vd,uSunDir),0.),2.);outgoingLight+=(diffuseColor.rgb*.7+.06)*vec3(1.,.72,.42)*r*(b*2.4+.15)*bSun*(1.+gRim);}`})}
 // ---- pose + skeleton
 const M=()=>new THREE.Matrix4,x1=V(),y1=V(),z1=V(),t1=V(),t2=V(),t3=V(),qa=new THREE.Quaternion,qb=new THREE.Quaternion,ea=new THREE.Euler;

@@ -149,7 +149,7 @@ export class UI {
     this.el.querySelector('section:not([hidden]):not([inert]) .gd-primary')?.focus({preventScroll:true})
   }
 
-  menu({bank,best,upgrades=[],quality,volume,onStart,onBuy,fps='auto',onFps,res='auto',onRes,onQuality,onVolume,onView}) {
+  menu({bank,best,upgrades=[],quality,volume,onStart,onBuy,fps='auto',onFps,res='auto',onRes,fx,effects,autoName,onGraphics,onVolume,onView}) {
     const panel=this.d.menu,fresh=panel.hidden
     const previous=fresh?null:document.activeElement?.dataset.action
     if(fresh) this.sheet=null
@@ -171,17 +171,22 @@ export class UI {
       ${sheet('garage','Garage',`<ul class="gd-parts">${upgrades.map((u,i)=>{actions['buy'+i]=()=>onBuy(u.id);const max=u.level>=u.max,short=u.cost-bank
         return `<li><div><b>${esc(u.name)}</b><small>${esc(u.desc)}</small><span class="gd-pips" role="img" aria-label="Level ${u.level} of ${u.max}">${Array.from({length:u.max},(_,k)=>`<i class="${k<u.level?'on':''}"></i>`).join('')}</span></div><button type="button" data-action="buy${i}" ${max||short>0?'disabled':''}>${max?'Maxed':coin+num(u.cost)}</button></li>`}).join('')}</ul><p>${bank<250?'Win races and pick up sunstones to pay for parts.':'You have '+num(bank)+' sunstones.'}</p>`)}
       ${sheet('controls','Controls',`<dl class="gd-keys">${(this.isTouch?touchControls:controls).map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`)}
-      ${sheet('settings','Settings',`<div class="gd-form">${pick('Quality','data-q',[['auto','Auto'],['low','Low'],['medium','Medium'],['high','High'],['ultra','Ultra']],quality)}
+      ${sheet('settings','Settings',`<div class="gd-form">${pick('Graphics','data-q',[['auto','Auto'],['clean','Clean, best for laptops'],['low','Low, all effects'],['medium','Medium'],['high','High, graphics card'],['ultra','Ultra, gaming PC']],quality)}
+        <fieldset class="gd-fx"><legend>Effects</legend>${[['shadows','Moving shadows'],['reflections','Reflections'],['glow','Sun glow and rays'],['detail','Fine ground detail']].map(([k,t])=>`<label><input type="checkbox" data-fx="${k}" ${fx?.[k]?'checked':''}><span>${t}</span></label>`).join('')}</fieldset>
+        <button type="button" class="gd-apply" data-action="apply" hidden>Apply and reload</button>
         ${pick('Resolution','data-res',[['auto','Match this screen'],['1080','Full HD'],['1440','2K, strong graphics card'],['2160','4K, gaming PC']],res)}
         ${pick('Frame rate','data-fps',[['auto','Auto'],['60','Smoother, softer picture'],['30','Sharper, steady 30']],fps)}
         <label>Volume<input data-vol type="range" min="0" max="1" step=".01" value="${clamp(volume)}"></label></div>`)}`
     const on=(q,f)=>{const e=panel.querySelector(q);if(e.type==='range') e.oninput=()=>f(+e.value);else e.onchange=()=>f(e.value)}
-    on('[data-q]',onQuality);on('[data-res]',onRes);on('[data-fps]',onFps);on('[data-vol]',onVolume)
+    const qs=panel.querySelector('[data-q]'),boxes=[...panel.querySelectorAll('[data-fx]')],apply=panel.querySelector('.gd-apply');
+    const touched=()=>{apply.hidden=false};qs.onchange=()=>{const base=effects(qs.value==='auto'?autoName:qs.value);boxes.forEach(b=>b.checked=!!base[b.dataset.fx]);touched()};boxes.forEach(b=>b.onchange=touched)
+on('[data-res]',onRes);on('[data-fps]',onFps);on('[data-vol]',onVolume)
     panel.querySelectorAll('[name=gd-level]').forEach(e=>e.onchange=()=>{this.difficulty=e.value;panel.querySelector('.gd-about').textContent=levels[e.value][1]})
     panel.onkeydown=e=>{if(e.key==='Escape'&&this.sheet){e.stopPropagation();open(this.sheet)}}
     // a rider runs the real profile, slower on the climbs of the line and faster down the steeps
     const dot=panel.querySelector('.gd-dot'),pos=this.pts,off=[0];for(let i=1;i<pos.length;i++) off.push(off[i-1]+1/(.55+Math.max(0,pos[i][1]-pos[i-1][1])))
     if(!matchMedia('(prefers-reduced-motion:reduce)').matches) dot.animate(pos.map((q,i)=>({left:q[0]+'%',top:q[1]+'%',offset:off[i]/off.at(-1)})),{duration:16000,iterations:Infinity})
+    actions.apply=()=>onGraphics(qs.value,Object.fromEntries(boxes.map(b=>[b.dataset.fx,b.checked])))
     this.focus(panel,actions)
     if(previous) panel.querySelector(`[data-action="${previous}"]:enabled`)?.focus({preventScroll:true})
   }
