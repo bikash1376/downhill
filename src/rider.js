@@ -1,7 +1,7 @@
 import {gunzip,unshuffle} from './util2.js';import {url} from './assets.js';
 // High-detail rider + downhill bike. Clothing is sculpted from signed-distance shapes (smooth, no visible polygons), then everything
 // is skinned to one 27-bone skeleton so each rider costs a single draw call.
-import * as THREE from 'three';import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';import {patch,OPT} from './env.js';import {clamp,lerp,noise,sstep,damp} from './util.js';import {Ragdoll} from './ragdoll.js';import {hAt} from './track.js';
+import * as THREE from 'three';import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';import {patch,OPT} from './env.js';import {clamp,lerp,noise,sstep,damp} from './util.js';import {Ragdoll} from './ragdoll.js';import {hAt} from './track.js';import {drawnY} from './bike.js';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 // ---- joints (bind pose), facing -z
 const J={pel:0,mid:1,neck:2,head:3,shL:4,elL:5,haL:6,shR:7,elR:8,haR:9,hpL:10,knL:11,anL:12,toL:13,hpR:14,knR:15,anR:16,toR:17};const NJ=18;
@@ -118,6 +118,8 @@ function material(i,env,mask){if(!numTex){const c=document.createElement('canvas
   vpars:'attribute vec4 aR,aC;varying vec3 vR,vC,vB,vBn;varying vec3 vWheel;uniform vec4 uWheel;',vert:`vR=vec3(aR.x,aR.yz/255.);vC=aC.rgb*aC.rgb;vBn=normal;vWheel=vec3(0.);
   if(skinIndex.x==19.||skinIndex.x==20.){
    vec2 center=vec2(.37,skinIndex.x==19.?-.68:.57);
+   // low, close tread: the baked knobs stand too proud and make the outline jagged
+   if(aR.x==9.&&aR.y>226.){vec2 k=position.yz-center;float r=length(k);if(r>.3705)transformed.yz=center+k*(mix(r,.3705,.7)/r);}
    if(aR.x>=10.){
     if(uWheel.x<.001)transformed.yz=center;
     else if(aR.w<.5)transformed.yz=center+normalize(position.yz-center)*(aR.x==10.?.025:.020);
@@ -183,6 +185,17 @@ export class RiderView{constructor(scene,i,env,isMe){this.me=isMe;const bs=[...A
   this.j=[...Array(NJ)].map(()=>V());this.root=M();this.bk=M();this.pol={back:V(),hz:V(),cz:V(),aL:V(),aR:V(),kL:V(),kR:V()};this.sit=0;this.tr={superman:0,cancan:0,tabletop:0,nohander:0};this.atk=0;this.atkS=1;this.atkK=0;this.hx=0;this.t=Math.random()*9;this.rag=null;this.cheer=0;this.lm=M();this.rq=new THREE.Quaternion;this.look=0;this.mud=0;this.drive=this.sway=this.phase=0;this.ped=[[0,0,0],[0,0,0]];this._b=Array.from({length:NB},M)}
  attack(side,kick){this.atk=1;this.atkS=side;this.atkK=kick?1:0}
  startRag(b){this.rag=new Ragdoll(this.j.map(v=>v.clone().add(this.pos)),b,this.rq,BJ)}
+ // Rests both tyres on the surface as drawn. The frame follows the ground smoothly, fork and shock take up the rest,
+ // so neither wheel ever cuts into the track or hovers over it. In the air it only stops a wheel going through the ground.
+ settle(b,dt,D){const g=this.gr||(this.gr={y:0,p:0,f:0,r:0});if(this.rag||b.flip||b.crash>0||D>90){g.y=g.p=g.f=g.r=0;return g}
+  const P=this.pos,fx=-Math.sin(b.yaw),fz=-Math.cos(b.yaw),cl=Math.cos(b.lean),sF=b.sF||0,sR=b.sR||0,oF=(sF+sR)*.32-STA.y*sF*.75,oR=(sF+sR)*.32-.47*Math.sin(clamp(sR*1.5,-.3,.1));
+  const top=a=>{let m=-1e9;for(let i=-3;i<=3;i++){const s=i*.1,h=drawnY(P.x+fx*(a+s),P.z+fz*(a+s))+(Math.sqrt(.341*.341-s*s)*cl+.0312);if(h>m)m=h}return m};
+  const err=(y,p,k)=>{const c=Math.cos(p),s=Math.sin(p);return k?top(-.57*c-.37*s)-(y+.37*c*cl-.57*s+oR):top(.68*c-.37*s)-(y+.37*c*cl+.68*s+oF)};
+  if(b.grounded){let y=b.y+g.y,p=b.pitch+g.p;for(let k=0;k<3;k++){const f=err(y,p,0),r=err(y,p,1);y+=(f*.57+r*.68)/1.25;p+=(f-r)/1.25}
+   const ty=clamp(y-b.y,-.5,.5),tp=clamp(p-b.pitch,-.6,.6),far=Math.abs(ty-g.y)>.3;g.y=far?ty:damp(g.y,ty,26,dt);g.p=far?tp:damp(g.p,tp,26,dt)}
+  else{g.y=damp(g.y,0,7,dt);g.p=damp(g.p,0,7,dt)}
+  let f=err(b.y+g.y,b.pitch+g.p,0),r=err(b.y+g.y,b.pitch+g.p,1);if(!b.grounded){f=Math.max(0,f);r=Math.max(0,r)}
+  const over=Math.max(0,f-.13,r-.13);g.y+=over;g.f=clamp(f-over,-.10,.13);g.r=clamp(r-over,-.10,.13);P.y+=g.y;return g}
  update(b,dt,cam,ghost=0){mi=vi=0;this.t+=dt;const P=this.pos=(this.pos||V()).set(b.x,b.y,b.z);const D=cam.position.distanceTo(P);if(!this.me&&(D>330||(D>16&&(cam._f||(cam._f=V())).dot(t1.subVectors(P,cam.position))<-6))){this.hi.visible=this.mid.visible=this.lo.visible=false;if(b.crash<=0)this.rag=null;return}const hi=this.me||D<(this.hiDist||14);const fine=hi&&(!this.lite||(this.me&&(D<3.1||this.close)));this.hi.visible=fine;this.mid.visible=hi&&!fine;this.lo.visible=!hi&&D<420;this.mat.userData.ghost.value=ghost;this.mat.userData.near.value=this.me&&!this.rag?0:1;this.mud=Math.min(1,this.mud+dt*(b.surface==='water'?-.25:b.v*.0009));this.mat.userData.mud.value=Math.max(0,this.mud);
   if(b.crash>0&&!this.rag&&this.j[0].y!==0)this.startRag(b);if(b.crash<=0)this.rag=null;const j=this.j,O=this.lm,pol=this.pol,bw=this.bones;
   const sprint=b.pedalling&&b.cad>10.2,wantSit=b.pedalling&&!sprint&&b.grounded?1:0;this.sit=damp(this.sit,wantSit,5,dt);for(const k in this.tr)this.tr[k]=damp(this.tr[k],b.trick===k?b.tw:0,14,dt);const T=this.tr;this.atk=Math.max(0,this.atk-dt*2.6);
@@ -195,7 +208,8 @@ export class RiderView{constructor(scene,i,env,isMe){this.me=isMe;const bs=[...A
   const prev=this.ca??b.crank,err=b.crank-prev,limit=dt*Math.max(6,Math.abs(b.cad)*1.25);
   const ca=this.ca=prev+clamp(Math.atan2(Math.sin(err),Math.cos(err)),-limit,limit),sway=Math.sin(ca)*this.sway;
   const lift=((b.sF||0)+(b.sR||0))*.32;
-  ea.set(b.pitch,b.yaw,0,'YXZ');qa.setFromEuler(ea);qb.setFromAxisAngle(t1.set(0,0,1),-b.lean*-1);qa.multiply(qb);if(b.flip){qb.setFromAxisAngle(t1.set(1,0,0),b.flip);qa.multiply(qb)}
+  const gr=this.settle(b,dt,D);
+  ea.set(b.pitch+gr.p,b.yaw,0,'YXZ');qa.setFromEuler(ea);qb.setFromAxisAngle(t1.set(0,0,1),-b.lean*-1);qa.multiply(qb);if(b.flip){qb.setFromAxisAngle(t1.set(1,0,0),b.flip);qa.multiply(qb)}
   const co=t2.set(0,b.flip?.95:0,0);this.rq.copy(qa);this.root.makeRotationFromQuaternion(qa);t3.copy(co).applyQuaternion(qa);this.root.setPosition(co.x-t3.x,co.y-t3.y,co.z-t3.z);
   // extra bike-only motion (sway, tabletop)
   const tt=T.tabletop;ea.set(tt*.25,tt*.55,sway+tt*1.18,'YXZ');this.bk.makeRotationFromEuler(ea);const pv=t1.set(0,.62*tt,0),pr=vec().copy(pv).applyMatrix4(this.bk);this.bk.setPosition(pv.x-pr.x+tt*.10,pv.y-pr.y+tt*.22,pv.z-pr.z);
@@ -243,9 +257,11 @@ export class RiderView{constructor(scene,i,env,isMe){this.me=isMe;const bs=[...A
   const o=this._b,bk=(k,m)=>bw[k].matrixWorld.copy(m);for(let i=0;i<15;i++)bk(i,o[i]);
   // bike parts, in bind space
   const sF=b.sF||0,sR=b.sR||0;bk(B.frame,mat().copy(bikeM).multiply(mat().makeTranslation(0,(sF+sR)*.32,0)));const fm=bw[B.frame].matrixWorld;const around=(m,p,r)=>mat().copy(m).multiply(mat().makeTranslation(p.x,p.y,p.z)).multiply(r).multiply(mat().makeTranslation(-p.x,-p.y,-p.z));
-  bk(B.swing,around(fm,vec(0,.44,.10),mat().makeRotationX(clamp(sR*1.5,-.3,.1))));const sm=around(fm,HB,mat().makeRotationAxis(STA,this.rag?.7:st));this.fm=fm;bk(B.steer,sm);const low=mat().copy(sm).multiply(mat().makeTranslation(-STA.x*sF*.0,-STA.y*sF*.75,-STA.z*sF*.75));bk(B.lower,low);
+  bk(B.swing,around(fm,vec(0,.44,.10),mat().makeRotationX(clamp(sR*1.5,-.3,.1)-(this.rag?0:this.gr.r/.47))));const sm=around(fm,HB,mat().makeRotationAxis(STA,this.rag?.7:st));this.fm=fm;bk(B.steer,sm);const lo=(this.rag?0:this.gr.f/STA.y)-sF*.75,low=mat().copy(sm).multiply(mat().makeTranslation(0,STA.y*lo,STA.z*lo));bk(B.lower,low);
   bk(B.wf,around(low,AF,mat().makeRotationX(-b.wheel)));bk(B.wr,around(bw[B.swing].matrixWorld,AR,mat().makeRotationX(-b.wheel)));const cr=around(fm,BBp,mat().makeRotationX(Math.PI*.5-ca));bk(B.crank,cr);
   for(const s of[-1,1]){const pc=vec(s*.137,BBp.y+(s>0?-1:1)*.17,BBp.z);bk(s>0?B.pdR:B.pdL,around(cr,pc,mat().makeRotationX(ca-Math.PI*.5)))}
+  // last word: on lips and steep side slopes, lift the whole bike by whatever a tyre is still inside the ground
+  if(!this.rag&&!b.flip&&b.crash<=0&&D<90){const fx=-Math.sin(b.yaw),fz=-Math.cos(b.yaw),cl=Math.cos(b.lean);let pen=0;for(const[k,a]of[[B.wf,AF],[B.wr,AR]]){t1.copy(a).applyMatrix4(bw[k].matrixWorld);for(let i=-4;i<=4;i++){const s=i*.08;pen=Math.max(pen,drawnY(P.x+t1.x+fx*s,P.z+t1.z+fz*s)+Math.sqrt(.341*.341-s*s)*cl+.0302-P.y-t1.y)}}P.y+=Math.min(pen,1.1)}
   for(const m of[this.hi,this.mid,this.lo]){if(!m.visible)continue;m.position.copy(P);m.updateMatrixWorld()}}
  vis(v){if(!v)this.hi.visible=this.lo.visible=false}}
 function crowdGeo(){const p=body(.034),pick=[p[0],p[1],p[2],p[4],p[8]];const H=BJ[3];const hat=nets(q=>{let t=ell(q,0,.045,.01,.104,.088,.118);return Math.min(smax(t,.02-q.y,.01),Math.max(Math.abs(q.y-.035+q.z*.1)-.006,Math.hypot(q.x,q.z+.07)-.098,q.z+.03))},V(-.14,-.02,-.2),V(.14,.16,.16),.02).translate(H.x,H.y,H.z);pick.push(tag(hat,R.HEL,.8,0,0xffffff,B.head));const g=mergeGeometries(pick),P=g.attributes.position,N=g.attributes.normal,I=g.attributes.skinIndex,W2=g.attributes.skinWeight;

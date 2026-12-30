@@ -1,19 +1,24 @@
 // Bike simulation. Position is the midpoint between the two contact patches. Fixed-step, deterministic, no rendering.
 import * as T from './track.js';import {clamp,lerp,damp,sstep} from './util.js';
+export const EDGE=4;// metres of verge before the course ends
 export const WR=.37,G=9.81,WB=.62;
 const GEARS=[1.35,1.65,2.0,2.45,3.0,3.65,4.4,5.3]; // wheel revs per crank rev
 export const SURF={dirt:{mu:1.12,grip:8,roll:.26},rock:{mu:1.05,grip:7.5,roll:.24},grass:{mu:.9,grip:5.5,roll:.52},snow:{mu:.74,grip:3.6,roll:.36},wood:{mu:1.1,grip:9,roll:.15},water:{mu:1.38,grip:9.5,roll:.22}};
 export const TRICKS={superman:{n:'Superman',base:50,rate:62,key:'KeyJ'},cancan:{n:'Can Can',base:57,rate:46,key:'KeyK'},tabletop:{n:'Table Top',base:38,rate:52,key:'KeyL'},nohander:{n:'No Hander',base:60,rate:58,key:'KeyI'},backflip:{n:'Backflip',base:220,rate:0,key:'KeyU'}};
 const n={x:0,y:1,z:0};
 const bk=(x,z,k)=>{const i=clamp(Math.round(x-T.X0),0,T.NX-1),j=clamp(Math.round(-z-T.D0),0,T.NZ-1);return(k<4?T.BAKE:T.NRM)[(j*T.NX+i)*4+(k&3)]/255};
+// the start deck's planks stand above the terrain, with a short ramp off the end
+export const deckH=(x,z)=>z>-22.4&&z<14.3&&x>-9.6&&x<9.6?.065*clamp((z+22.4)/.7,0,1):0;
+// height of the surface as it is drawn: the terrain mesh is flat triangles, the physics height is a smooth blend between the same points
+export function drawnY(x,z){const fx=clamp(x-T.X0,0,T.NX-1.001),fz=clamp(-z-T.D0,0,T.NZ-1.001),i=fx|0,j=fz|0,a=fx-i,b=fz-j,o=j*T.NX+i,H=T.H,p=H[o],q=H[o+T.NX+1];return Math.max(p+(a>=b?a*(H[o+1]-p)+b*(q-H[o+1]):b*(H[o+T.NX]-p)+a*(q-H[o+T.NX])),T.waterAt(x,z)-.20)+deckH(x,z)}
 export class Bike{
  constructor(id=0){this.id=id;this.power=1;this.dragK=1;this.gripK=1;this.tough=1;this.ev=[];this.reset(0,0,0)}
- reset(d,u,speed=0){const p=T.place(d,u);Object.assign(this,{x:p.x,z:p.z,y:T.hAt(p.x,p.z),yaw:p.yaw,vy:0,pitch:0,lean:0,steer:0,grounded:true,air:0,crank:this.crank||0,cad:0,gear:2,wheel:0,sF:0,sR:0,vF:0,vR:0,body:0,vB:0,flip:0,flipV:0,trick:null,tw:0,crash:0,skid:0,tuck:0,load:0,launchY:0,slope:0,inv:1.6,surface:'dirt',depth:0,pedalling:false,hopQ:0,lastImpact:0,yawR:0,fN:0,fD:0,fT:0});
+ reset(d,u,speed=0){const p=T.place(d,u);Object.assign(this,{x:p.x,z:p.z,y:this.ground(p.x,p.z),yaw:p.yaw,vy:0,pitch:0,lean:0,steer:0,grounded:true,air:0,crank:this.crank||0,cad:0,gear:2,wheel:0,sF:0,sR:0,vF:0,vR:0,body:0,vB:0,flip:0,flipV:0,trick:null,tw:0,crash:0,skid:0,tuck:0,load:0,launchY:0,slope:0,inv:1.6,surface:'dirt',depth:0,pedalling:false,hopQ:0,lastImpact:0,yawR:0,fN:0,fD:0,fT:0});
   this.vx=-Math.sin(p.yaw)*speed;this.vz=-Math.cos(p.yaw)*speed;const t=T.toTrack(p.x,p.z);this.d=t.d;this.u=t.u;this.maxAir=0}
  get v(){return Math.hypot(this.vx,this.vz)}
  get speed(){return Math.hypot(this.vx,this.vy,this.vz)}
  emit(t,a){this.ev.push([t,a])}
- ground(x,z){const h=T.hAt(x,z),w=T.waterAt(x,z)-.20;return h>w?h:w} // at speed the tyres plane, so deep water never swallows the bike
+ ground(x,z){const h=T.hAt(x,z)+deckH(x,z),w=T.waterAt(x,z)-.20;return h>w?h:w} // at speed the tyres plane, so deep water never swallows the bike
  surf(){const s=bk(this.x,this.z,3),dirt=bk(this.x,this.z,2);const wl=T.waterAt(this.x,this.z);this.depth=Math.max(0,wl-T.hAt(this.x,this.z));if(this.depth>.04)return'water';if(this.d<22)return'wood';if(s>.45)return'snow';if(this.d<560||n.y<.74)return'rock';return dirt>.35?'dirt':'grass'}
  doCrash(why,sev=1){if(this.crash>0||this.inv>0)return;this.crash=2.9;this.why=why;this.crashSide=this.steer>.25?1:this.steer<-.25?-1:0;this.trick=null;this.emit('crash',{why,sev})}
  step(dt,I){ // I:{steer,pedal,brake,hop(bool),sprint,trick,pitch}
@@ -39,7 +44,7 @@ export class Bike{
   if(I.brake)vf-=Math.sign(vf)*Math.min(Math.abs(vf),(slide?5.2:8.2)*sf.mu*dt);
   this.vx=fx*vf+rx*vs;this.vz=fz*vf+rz*vs;const vh=this.v||1e-6,dx=this.vx/vh,dz=this.vz/vh;
   // a face too steep to ride is a wall
-  const h0=this.ground(this.x,this.z),hA=this.ground(this.x+dx*.9,this.z+dz*.9);if(vh>1&&hA-h0>1.35){const nl=Math.hypot(n.x,n.z)||1,wx=n.x/nl,wz=n.z/nl,into=-(this.vx*wx+this.vz*wz);if(into>0){if(into>13)return this.doCrash('wall',into/13);this.vx+=wx*into*1.25;this.vz+=wz*into*1.25;this.vx*=.93;this.vz*=.93;if(into>3)this.emit('bump',into)}}
+  const h0=this.ground(this.x,this.z),hA=this.ground(this.x+dx*.9,this.z+dz*.9);if(vh>1&&hA-h0>1.35){const nl=Math.hypot(n.x,n.z)||1,wx=n.x/nl,wz=n.z/nl,into=-(this.vx*wx+this.vz*wz);if(into>0){if(this.inv<=0&&(into>13||(!this.soft&&into>3&&Math.abs(this.u)>T.halfW(this.d)+1)))return this.doCrash('wall',into/13);this.vx+=wx*into*1.25;this.vz+=wz*into*1.25;this.vx*=.93;this.vz*=.93;if(into>3)this.emit('bump',into)}}
   this.x+=this.vx*dt;this.z+=this.vz*dt;const h=this.ground(this.x,this.z);
   const back=(h-this.ground(this.x-dx*1.1,this.z-dz*1.1))/1.1,fwd=(this.ground(this.x+dx*.8,this.z+dz*.8)-h)/.8;this.slope=damp(this.slope,(back+fwd)/2,18,dt);
   // hop: hold to preload the suspension, release to pop
@@ -90,16 +95,18 @@ export class Bike{
   const bt=this.grounded?-this.load*.24-this.tuck*.10-this.skid*.05:.05;this.vB+=(-(this.body-bt)*120-this.vB*13+(aF+aR)*.10)*dt;this.body=clamp(this.body+this.vB*dt,-.36,.12)}
  collide(dt){const alt=this.y-this.ground(this.x,this.z);
   T.near(this.x,this.z,o=>{if(o.t==='sapA'||o.t==='sapP'){const ex=this.x-o.x,ez=this.z-o.z;if(ex*ex+ez*ez<.36&&this.y<o.y+o.h&&this.sap!==o){this.sap=o;this.vx*=.965;this.vz*=.965;this.emit('brush',o)}return}const dx=this.x-o.x,dz=this.z-o.z,r=o.r+.32,q=dx*dx+dz*dz;if(q>r*r||this.y>o.y+o.h)return;const l=Math.sqrt(q)||1e-3,ax=dx/l,az=dz/l,into=-(this.vx*ax+this.vz*az);this.x=o.x+ax*r;this.z=o.z+az*r;if(into>0){if(into>(o.t==='tree'?(o.r<.36?10.5:8):9.5)&&this.inv<=0)return this.doCrash(o.t,into/12);this.vx+=ax*into*1.3;this.vz+=az*into*1.3;if(into>1.5)this.emit('bump',into)}});
-  const t=T.toTrack(this.x,this.z);if(alt<1.25)for(const f of T.fences)if(t.d>f.d0&&t.d<f.d1){const lim=T.halfW(t.d)+.35,o=t.u*f.s-lim;if(o>0&&o<3){const p=T.place(t.d,f.s*lim),s=T.dcx(t.d),m=Math.sqrt(1+s*s),rx=f.s/m,rz=f.s*s/m;const into=this.vx*rx+this.vz*rz;this.x=p.x;this.z=p.z;if(this.grounded)this.y=this.ground(this.x,this.z);if(into>0){if(into>14&&this.inv<=0)return this.doCrash('fence',1);this.vx-=rx*into*1.28;this.vz-=rz*into*1.28;let e=T.place(t.d,0).yaw-this.yaw;e=Math.atan2(Math.sin(e),Math.cos(e));this.yaw+=e*Math.min(1,into*.03);if(into>1.5)this.emit('fence',into)}}}
+  const t=T.toTrack(this.x,this.z);if(alt<1.25)for(const f of T.fences)if(t.d>f.d0&&t.d<f.d1){const lim=T.halfW(t.d)+.35,o=t.u*f.s-lim;if(o>0&&o<3){const p=T.place(t.d,f.s*lim),s=T.dcx(t.d),m=Math.sqrt(1+s*s),rx=f.s/m,rz=f.s*s/m;const into=this.vx*rx+this.vz*rz;this.x=p.x;this.z=p.z;if(this.grounded)this.y=this.ground(this.x,this.z);if(into>0){if(into>(this.soft?14:1.5)&&this.inv<=0&&t.d<T.FIN)return this.doCrash('fence',1);this.vx-=rx*into*1.28;this.vz-=rz*into*1.28;let e=T.place(t.d,0).yaw-this.yaw;e=Math.atan2(Math.sin(e),Math.cos(e));this.yaw+=e*Math.min(1,into*.03);if(into>1.5)this.emit('fence',into)}}}
  }
- // course limits: the verge drags the bike down and turns it back; nothing gets past the outer line, on the ground or in the air
+ // course limits: a strip of rough verge, then the edge, and going over the edge is a crash, on the ground or in the air.
+ // A rider who has just been put back on the trail, and the rivals (soft), are held in instead.
  bound(dt){const t=T.toTrack(this.x,this.z),W=T.halfW(t.d),s=t.u<0?-1:1,au=Math.abs(t.u);let lim=T.limit(t.d,s),hit=false;
   // gate rails keep each rider in their own lane until they clear the deck
   let u=t.u;if(t.d>-7.4&&t.d<5.3){const c=-8.1+1.8*clamp(Math.round((t.u+8.1)/1.8),0,9);u=clamp(u,c-.52,c+.52);hit=u!==t.u}
   if(Math.abs(u)>lim){u=s*lim;hit=true}
   const d=clamp(t.d,-12,3396);if(d!==t.d)hit=true;
   const ov=au-W,c=T.dcx(t.d),m=Math.sqrt(1+c*c),open=lim>W+1;
-  if(open&&ov>.6&&!T.inTunnel(t.d)){const rx=s/m,rz=s*c/m,k=clamp((ov-.6)/4.5,0,1),vo=this.vx*rx+this.vz*rz,q=vo>0?vo*(1-Math.exp(-(2+k*9)*dt)):0;this.vx-=rx*q;this.vz-=rz*q;const g=Math.exp(-k*(this.grounded?1.9:.5)*dt);this.vx*=g;this.vz*=g;let e=T.place(t.d,0).yaw+s*.25-this.yaw;e=Math.atan2(Math.sin(e),Math.cos(e));this.yaw+=e*Math.min(1,k*2.4*dt)}
+  const keep=this.inv>0||this.soft;if(!keep&&t.d>22&&t.d<T.FIN&&!T.inTunnel(t.d)&&au>Math.min(lim,W+EDGE)&&(this.vx*s+this.vz*s*c)/m>.5)return this.doCrash('out',1);
+  if(open&&ov>.6&&!T.inTunnel(t.d)){const rx=s/m,rz=s*c/m,k=clamp((ov-.6)/4.5,0,1),vo=this.vx*rx+this.vz*rz,q=vo>0&&keep?vo*(1-Math.exp(-(2+k*9)*dt)):0;this.vx-=rx*q;this.vz-=rz*q;const g=Math.exp(-k*(this.grounded?1.9:.5)*dt);this.vx*=g;this.vz*=g;if(keep){let e=T.place(t.d,0).yaw+s*.25-this.yaw;e=Math.atan2(Math.sin(e),Math.cos(e));this.yaw+=e*Math.min(1,k*2.4*dt)}}
   if(hit){const o=u<t.u?1:-1,rx=o/m,rz=o*c/m,p=T.place(d,u);this.x=p.x;this.z=p.z;if(d!==t.d)this.vx=this.vz=0;const h=this.ground(this.x,this.z);this.y=this.grounded?h:Math.max(this.y,h);const vo=this.vx*rx+this.vz*rz;
    if(vo>0&&u!==t.u){if(T.inTunnel(t.d)&&vo>12&&this.inv<=0)return this.doCrash('wall',1);const f=vo>1?1.18:1;this.vx-=rx*vo*f;this.vz-=rz*vo*f;if(vo>1){this.vx*=.97;this.vz*=.97;let e=p.yaw-this.yaw;e=Math.atan2(Math.sin(e),Math.cos(e));this.yaw+=e*Math.min(1,vo*.05);if(vo>1.6)this.emit('bump',vo)}}}
   if(!this.grounded&&T.inTunnel(t.d)){const y=T.ceiling(t.d,u);if(this.y>y){this.y=y;if(this.vy>0)this.vy=-.5}}}

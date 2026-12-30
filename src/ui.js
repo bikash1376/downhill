@@ -1,4 +1,6 @@
 import './ui.css'
+import { LEVELS, SIGN_W, riderSVG } from './boards.js'
+import face from './rider-face.webp?inline'
 
 const clamp = n => Math.max(0, Math.min(1, Number(n) || 0))
 const num = n => Math.round(Number(n) || 0).toLocaleString('en-US')
@@ -7,7 +9,6 @@ const clock = seconds => {
   return Math.floor(t / 6000) + ':' + String(Math.floor(t / 100) % 60).padStart(2, '0') + '.' + String(t % 100).padStart(2, '0')
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')
-const title = '<h1 class="gd-title" aria-label="Golden Descent"><span><i>Golden</i></span><span><i>Descent</i></span></h1>'
 const ord = n => n+(n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th')
 const coin = '<svg class="gd-gem" viewBox="0 0 20 26" aria-hidden="true"><path d="M10 0 16 7 19 13 10 26 1 13 4 7Z" fill="#f29a22"/><path d="M10 0 16 7 10 9 4 7Z" fill="#ffe0a0"/><path d="M4 7 10 9 10 26 1 13Z" fill="#d8730f"/><path d="M16 7 19 13 10 26 10 9Z" fill="#ffb84a"/></svg>'
 const controls = [
@@ -17,7 +18,6 @@ const controls = [
 const touchControls = [
   ['Left side','Drag to steer. The bike pedals itself'],['Arrow','Hold, then let go to jump. In the air it flips'],['Bolt','Nitro'],['Disc','Brake'],['Hit','Appears beside a rival'],['Bottle','Tap to throw it']
 ]
-const levels = {rookie:['Rookie','Rivals wait for you'],pro:['Pro','A close race to the line'],legend:['Legend','They will not slow down']}
 const button = (id,label,primary=false) => `<button type="button" data-action="${id}" class="${primary?'gd-primary':''}">${label}</button>`
 const options = (list,value) => list.map(v => `<option value="${v}" ${v===value?'selected':''}>${v}</option>`).join('')
 const meter = (id,label) => `<label>${label}<span><i data-id="${id}"></i></span></label>`
@@ -35,9 +35,6 @@ export class UI {
       return 6+34*(clamp(points[i])*(1-index+i)+clamp(points[i+1])*(index-i))
     }
     this.length = length
-    this.pts = points.map((h,i)=>[100*i/(points.length-1),14+(1-clamp(h))*72])
-    const ln=this.pts.map((q,i)=>(i?'L':'M')+q[0].toFixed(2)+' '+q[1].toFixed(2)).join('')
-    this.hill = `<div class="gd-hill" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="gd-ground" d="${ln}L100 101L0 101Z"/><path class="gd-line" d="${ln}" vector-effect="non-scaling-stroke"/><path class="gd-done" d="${ln}" vector-effect="non-scaling-stroke"/></svg><b class="gd-dot"></b></div>`
     this.el = document.createElement('div')
     this.el.className = 'gd'
     root.append(this.el)
@@ -67,7 +64,8 @@ export class UI {
       <section data-id="menu" class="gd-menu" hidden></section>
       <section data-id="results" class="gd-screen" hidden></section>
       <section data-id="pause" class="gd-screen" hidden></section>
-      <section data-id="load" class="gd-load" hidden>${title}${this.hill}<p data-id="label" role="status"></p></section>`
+      <section data-id="load" class="gd-load" hidden><div class="gd-splash"><h1 aria-label="Golden Descent"><img src="${face}" alt="" width="780" height="474"><span class="gd-b1">GOLDEN</span><span class="gd-b2">${riderSVG}DESCENT</span></h1>
+        <div class="gd-bar" data-id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div><p data-id="label" role="status"></p></div></section>`
     this.d = Object.fromEntries([...this.el.querySelectorAll('[data-id]')].map(e=>[e.dataset.id,e]))
     this.el.addEventListener('keydown', e => {
       if (e.key==='Escape' && !this.d.pause.hidden) {
@@ -135,11 +133,10 @@ export class UI {
     if (this.d.race.inert || this.d.race.hidden) this.release?.()
   }
 
-  at(p){const x=clamp(p)*(this.pts.length-1),i=Math.min(this.pts.length-2,Math.floor(x)),a=this.pts[i],b=this.pts[i+1],k=x-i;return[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k]}
   loading(p,label) {
     this.d.load.hidden=false
-    const [x,y]=this.at(p),el=this.d.load
-    el.style.setProperty('--x',x+'%');el.style.setProperty('--y',y+'%');el.style.setProperty('--w',50+75*clamp(p)+'%')
+    const n=Math.round(clamp(p)*100)
+    this.d.bar.setAttribute('aria-valuenow',n);this.d.bar.firstElementChild.style.width=n+'%'
     this.d.label.textContent=label||'Loading'
     this.sync()
   }
@@ -149,25 +146,27 @@ export class UI {
     this.el.querySelector('section:not([hidden]):not([inert]) .gd-primary')?.focus({preventScroll:true})
   }
 
-  menu({bank,best,upgrades=[],quality,volume,onStart,onBuy,fps='auto',onFps,res='auto',onRes,fx,effects,autoName,onGraphics,onVolume,onView}) {
+  // the buttons are see-through and lie exactly over the painted boards of the 3D sign
+  signAt(m){const e=this.signEl;if(e) e.style.transform=m}
+
+  menu({boards,level,onLevel,onHot,bank,best,upgrades=[],quality,volume,onStart,onBuy,fps='auto',onFps,res='auto',onRes,fx,effects,autoName,onGraphics,onVolume,onView}) {
     const panel=this.d.menu,fresh=panel.hidden
     const previous=fresh?null:document.activeElement?.dataset.action
     if(fresh) this.sheet=null
     this.d.results.hidden=this.d.pause.hidden=true
     this.hud(false)
-    const open=v=>{this.sheet=this.sheet===v?null:v;panel.dataset.sheet=this.sheet||'';for(const e of panel.querySelectorAll('.gd-sheet')){e.hidden=e.dataset.sheet!==this.sheet}for(const e of panel.querySelectorAll('.gd-nav button'))e.setAttribute('aria-expanded',e.dataset.action===this.sheet);onView?.(this.sheet);if(this.sheet)panel.querySelector('.gd-sheet:not([hidden]) :is(button:enabled,select,input)')?.focus({preventScroll:true});else panel.querySelector('.gd-primary').focus({preventScroll:true})}
+    const open=v=>{this.sheet=this.sheet===v?null:v;panel.dataset.sheet=this.sheet||'';for(const e of panel.querySelectorAll('.gd-sheet')){e.hidden=e.dataset.sheet!==this.sheet}for(const e of panel.querySelectorAll('.gd-nav [aria-expanded]'))e.setAttribute('aria-expanded',e.dataset.action===this.sheet);onView?.(this.sheet);if(this.sheet)panel.querySelector('.gd-sheet:not([hidden]) :is(button:enabled,select,input)')?.focus({preventScroll:true});else panel.querySelector('.gd-primary').focus({preventScroll:true})}
+    this.difficulty=level||this.difficulty
     const actions={start:()=>onStart({difficulty:this.difficulty}),close:()=>open(this.sheet),garage:()=>open('garage'),controls:()=>open('controls'),settings:()=>open('settings')}
     const pick=(label,attr,list,value)=>`<label>${label}<select ${attr}>${list.map(([v,t])=>`<option value="${v}" ${v===value?'selected':''}>${t}</option>`).join('')}</select></label>`
     const sheet=(id,name,body)=>`<div class="gd-sheet" data-sheet="${id}" ${this.sheet===id?'':'hidden'}><header><h2>${name}</h2>${button('close','Close')}</header>${body}</div>`
     panel.dataset.sheet=this.sheet||''
-    panel.classList.toggle('gd-fresh',fresh)
-    panel.innerHTML=`${this.hill}
-      <div class="gd-home">${title}
-        <nav class="gd-nav">${['garage','controls','settings'].map(k=>`<button type="button" data-action="${k}" aria-expanded="${this.sheet===k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</nav>
-        <div class="gd-go"><fieldset class="gd-levels"><legend>Difficulty</legend>${Object.entries(levels).map(([k,[n]])=>`<label><input type="radio" name="gd-level" value="${k}" ${k===this.difficulty?'checked':''}><span>${n}</span></label>`).join('')}</fieldset>
-          <p class="gd-about">${levels[this.difficulty][1]}</p>${button('start','Race',true)}</div>
-        <dl class="gd-facts"><div><dt>Best time</dt><dd>${best?(typeof best==='number'?clock(best):esc(best)):'None yet'}</dd></div><div><dt>Sunstones</dt><dd>${coin}${num(bank)}</dd></div></dl>
-      </div>
+    const at=b=>`style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px" data-board="${b.id}"`
+    const words={start:'Play now',garage:`Garage, ${num(bank)} sunstones`,controls:'Controls',settings:'Settings'}
+    const board=b=>LEVELS[b.id]?`<label ${at(b)} title="${LEVELS[b.id][1]}"><input type="radio" name="gd-level" value="${b.id}" ${b.id===this.difficulty?'checked':''}><span>${LEVELS[b.id][0]}. ${LEVELS[b.id][1]}</span></label>`
+      :b.id==='golden'?`<h1 ${at(b)}>Golden Descent</h1>`:b.id==='best'?`<p ${at(b)}>Best time ${clock(best)}</p>`:b.id==='descent'?''
+      :`<button type="button" ${at(b)} data-action="${b.id}" ${b.id==='start'?'class="gd-primary"':`aria-expanded="${this.sheet===b.id}"`}>${words[b.id]}</button>`
+    panel.innerHTML=`<div class="gd-sign gd-nav" style="width:${SIGN_W}px;height:${boards.h}px">${boards.list.map(board).join('')}</div>
       ${sheet('garage','Garage',`<ul class="gd-parts">${upgrades.map((u,i)=>{actions['buy'+i]=()=>onBuy(u.id);const max=u.level>=u.max,short=u.cost-bank
         return `<li><div><b>${esc(u.name)}</b><small>${esc(u.desc)}</small><span class="gd-pips" role="img" aria-label="Level ${u.level} of ${u.max}">${Array.from({length:u.max},(_,k)=>`<i class="${k<u.level?'on':''}"></i>`).join('')}</span></div><button type="button" data-action="buy${i}" ${max||short>0?'disabled':''}>${max?'Maxed':coin+num(u.cost)}</button></li>`}).join('')}</ul><p>${bank<250?'Win races and pick up sunstones to pay for parts.':'You have '+num(bank)+' sunstones.'}</p>`)}
       ${sheet('controls','Controls',`<dl class="gd-keys">${(this.isTouch?touchControls:controls).map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`)}
@@ -181,11 +180,10 @@ export class UI {
     const qs=panel.querySelector('[data-q]'),boxes=[...panel.querySelectorAll('[data-fx]')],apply=panel.querySelector('.gd-apply');
     const touched=()=>{apply.hidden=false};qs.onchange=()=>{const base=effects(qs.value==='auto'?autoName:qs.value);boxes.forEach(b=>b.checked=!!base[b.dataset.fx]);touched()};boxes.forEach(b=>b.onchange=touched)
 on('[data-res]',onRes);on('[data-fps]',onFps);on('[data-vol]',onVolume)
-    panel.querySelectorAll('[name=gd-level]').forEach(e=>e.onchange=()=>{this.difficulty=e.value;panel.querySelector('.gd-about').textContent=levels[e.value][1]})
+    this.signEl=panel.querySelector('.gd-sign')
+    panel.querySelectorAll('[name=gd-level]').forEach(e=>e.onchange=()=>{this.difficulty=e.value;onLevel(e.value)})
+    for(const e of this.signEl.querySelectorAll('button,label')){const id=e.dataset.board;e.onpointerenter=v=>{if(v.pointerType!=='touch') onHot(id,true)};e.onpointerdown=()=>onHot(id,true);e.onpointerleave=e.onpointercancel=()=>onHot(id,false)}
     panel.onkeydown=e=>{if(e.key==='Escape'&&this.sheet){e.stopPropagation();open(this.sheet)}}
-    // a rider runs the real profile, slower on the climbs of the line and faster down the steeps
-    const dot=panel.querySelector('.gd-dot'),pos=this.pts,off=[0];for(let i=1;i<pos.length;i++) off.push(off[i-1]+1/(.55+Math.max(0,pos[i][1]-pos[i-1][1])))
-    if(!matchMedia('(prefers-reduced-motion:reduce)').matches) dot.animate(pos.map((q,i)=>({left:q[0]+'%',top:q[1]+'%',offset:off[i]/off.at(-1)})),{duration:16000,iterations:Infinity})
     actions.apply=()=>onGraphics(qs.value,Object.fromEntries(boxes.map(b=>[b.dataset.fx,b.checked])))
     this.focus(panel,actions)
     if(previous) panel.querySelector(`[data-action="${previous}"]:enabled`)?.focus({preventScroll:true})
@@ -323,7 +321,7 @@ on('[data-res]',onRes);on('[data-fps]',onFps);on('[data-vol]',onVolume)
   }
   pause(show,{onResume,onRestart,onMenu}={}) {
     if(!show){this.d.pause.hidden=true;this.sync();return}
-    this.d.pause.innerHTML=`<div class="gd-pause"><h2>Paused</h2>${button('resume','Resume',true)}${button('restart','Restart race')}${button('menu','Leave race')}</div>`
+    this.d.pause.innerHTML=`<div class="gd-pause"><h2>Paused</h2>${button('resume','Resume',true)}${button('restart','Restart')}${button('menu','Leave race')}</div>`
     this.focus(this.d.pause,{resume:onResume,restart:onRestart,menu:onMenu})
   }
   flash(kind) {
